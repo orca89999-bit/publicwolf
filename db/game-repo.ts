@@ -9,12 +9,23 @@ export async function createMatch(config: GameConfig, players: any[]) {
   // 本地模式：跳过数据库
   if (!prisma) {
     console.log('✅ [本地模式] 跳过数据库创建')
+    // 生成真实的ID以保持数据一致性
+    const { generateId } = await import('@/lib/utils')
+    const matchId = generateId('match')
+    
+    // 为玩家生成ID
+    const playersWithIds = players.map((p, index) => ({
+      ...p,
+      id: generateId('player'),
+      matchId,
+    }))
+    
     return {
-      id: 'local-match',
+      id: matchId,
       status: 'active',
       playerCount: config.playerCount,
       config,
-      players,
+      players: playersWithIds,
     }
   }
   

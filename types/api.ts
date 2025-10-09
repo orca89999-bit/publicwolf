@@ -123,3 +123,4 @@ export interface VoteRecord {
   createdAt: string
 }
 
+

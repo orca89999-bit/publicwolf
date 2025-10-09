@@ -46,3 +46,4 @@ export function shouldCheckVictory(state: GameState): boolean {
   return state.phase === 'night' || state.phase === 'vote'
 }
 
+

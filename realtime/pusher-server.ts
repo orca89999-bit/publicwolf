@@ -51,3 +51,4 @@ export function authorizeChannel(socketId: string, channel: string, data?: any) 
   return pusher.authorizeChannel(socketId, channel, data)
 }
 
+

@@ -74,3 +74,4 @@ export function GameLog({ logs, className }: GameLogProps) {
   )
 }
 
+

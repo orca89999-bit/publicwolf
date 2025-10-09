@@ -31,3 +31,4 @@ export interface PlayerState {
   canSpeak: boolean // 是否可以发言
 }
 
+

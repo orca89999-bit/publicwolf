@@ -15,11 +15,8 @@ export async function POST(request: NextRequest) {
     console.log('创建游戏请求:', body)
     
     const validated = CreateGameRequestSchema.parse(body)
-
-    const matchId = generateId('match')
     const { config, userId } = validated
 
-    console.log('游戏ID:', matchId)
     console.log('玩家配置:', config)
 
     // 创建角色池
@@ -36,7 +33,7 @@ export async function POST(request: NextRequest) {
     const shuffledRoles = shuffle(rolePool)
     console.log('随机角色:', shuffledRoles)
 
-    // 创建玩家列表
+    // 创建玩家列表（先不生成ID，等数据库创建后再添加）
     const players: Player[] = []
     const playerData: any[] = []
     
@@ -46,8 +43,7 @@ export async function POST(request: NextRequest) {
       const roleInfo = ROLE_INFO[role]
       const isUser = i === 0 // 第一个位置是用户
       
-      const player: Player = {
-        id: generateId('player'),
+      const playerForDb = {
         seatNumber,
         role,
         camp: roleInfo.camp,
@@ -60,24 +56,43 @@ export async function POST(request: NextRequest) {
         avatar: undefined,
       }
       
-      players.push(player)
-      playerData.push({
-        id: player.id,
-        seatNumber: player.seatNumber,
-        role: player.role,
-        camp: player.camp,
-        isAlive: player.isAlive,
-        isSheriff: player.isSheriff,
-        isAi: player.isAi,
-        aiAgentId: player.aiAgentId,
-        userId: player.userId,
-        name: player.name,
-        avatar: player.avatar,
-      })
+      playerData.push(playerForDb)
     }
 
-    // 创建数据库记录
-    await createMatch(config, playerData)
+    // 创建数据库记录并获取matchId
+    const match = await createMatch(config, playerData)
+    const matchId = match.id
+    
+    console.log('✅ 游戏ID:', matchId)
+    
+    // 使用数据库返回的玩家数据（包含真实ID）
+    if (match.players && match.players.length > 0) {
+      // 使用数据库中的玩家数据
+      match.players.forEach((dbPlayer: any) => {
+        const player: Player = {
+          id: dbPlayer.id,
+          seatNumber: dbPlayer.seatNumber,
+          role: dbPlayer.role,
+          camp: dbPlayer.camp,
+          isAlive: dbPlayer.isAlive,
+          isSheriff: dbPlayer.isSheriff,
+          isAi: dbPlayer.isAi,
+          aiAgentId: dbPlayer.aiAgentId,
+          userId: dbPlayer.userId,
+          name: dbPlayer.name,
+          avatar: dbPlayer.avatar,
+        }
+        players.push(player)
+      })
+    } else {
+      // 本地模式降级处理
+      playerData.forEach((pd, i) => {
+        players.push({
+          ...pd,
+          id: generateId('player'),
+        } as Player)
+      })
+    }
 
     // 初始化游戏状态
     const gameState: GameState = {

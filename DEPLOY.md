@@ -227,7 +227,71 @@ https://publicwolf.vercel.app
 https://publicwolf-你的用户名.vercel.app
 ```
 
-访问这个网址，你的狼人杀网站就上线了！🎮
+---
+
+## ✅ 部署后验证
+
+### 步骤1：检查健康状态
+
+访问健康检查端点：
+```
+https://你的域名.vercel.app/api/health
+```
+
+你应该看到：
+```json
+{
+  "status": "healthy",
+  "checks": {
+    "database": { "configured": true, "connected": true },
+    "redis": { "configured": true, "mode": "vercel-kv" },
+    "pusher": { "configured": true },
+    "coze": { "configured": true }
+  },
+  "warnings": []
+}
+```
+
+### 步骤2：测试创建游戏
+
+1. 访问你的网站主页
+2. 点击"创建游戏"
+3. 选择玩家数量和角色配置
+4. 点击"开始游戏"
+
+如果一切正常，你应该能看到游戏界面！
+
+### 步骤3：检查实时功能
+
+- AI 玩家会自动发言
+- 游戏状态会实时更新
+- 投票结果会实时显示
+
+---
+
+## ⚠️ 遇到问题？
+
+如果部署后无法创建游戏或有其他问题，请查看：
+
+📖 **[故障排查指南](docs/TROUBLESHOOTING.md)**
+
+常见问题：
+- ❌ 数据库未配置或连接失败
+- ❌ Redis (Vercel KV) 未配置
+- ❌ Pusher 未配置
+- ❌ 创建游戏返回404
+- ❌ 游戏创建成功但无法加载
+
+所有问题都有详细的解决方案！
+
+---
+
+## 🎮 现在你的狼人杀网站已经上线了！
+
+访问这个网址开始游戏：
+```
+https://你的域名.vercel.app
+```
 
 ---
 
@@ -306,4 +370,5 @@ npm run dev
 ---
 
 **准备好部署了就告诉我！** 🚀
+
 

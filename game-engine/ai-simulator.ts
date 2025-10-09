@@ -35,3 +35,4 @@ export function simulateAIVote(state: GameState, player: Player): string | null 
   return randomTarget.id
 }
 
+

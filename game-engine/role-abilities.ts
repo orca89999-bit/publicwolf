@@ -106,3 +106,4 @@ export function getDefaultSpeech(role: Role): string {
   return defaults[role] || '我跳过这轮发言。'
 }
 
+

@@ -11,7 +11,7 @@ const isDatabaseConfigured = !!process.env.DATABASE_URL || !!process.env.POSTGRE
 export const prisma = isDatabaseConfigured
   ? (globalForPrisma.prisma ??
     new PrismaClient({
-      log: process.env.NODE_ENV === 'development' ? ['error'] : ['error'],
+      log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
     }))
   : null as any // 本地开发模式
 
@@ -22,5 +22,25 @@ if (process.env.NODE_ENV !== 'production' && prisma) {
 // 提示开发者
 if (!isDatabaseConfigured) {
   console.warn('⚠️  数据库未配置，使用内存模式（数据不会持久化）')
+}
+
+/**
+ * 检查数据库连接
+ */
+export async function checkDatabaseConnection(): Promise<{ connected: boolean; error?: string }> {
+  if (!prisma) {
+    return { connected: false, error: 'Database not configured' }
+  }
+  
+  try {
+    await prisma.$queryRaw`SELECT 1`
+    return { connected: true }
+  } catch (error) {
+    console.error('数据库连接检查失败:', error)
+    return { 
+      connected: false, 
+      error: error instanceof Error ? error.message : 'Unknown error' 
+    }
+  }
 }
 

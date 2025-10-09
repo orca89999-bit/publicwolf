@@ -127,3 +127,4 @@ export function applyNightResult(state: GameState, result: NightResult): GameSta
   return newState
 }
 
+

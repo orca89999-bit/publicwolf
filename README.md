@@ -146,7 +146,35 @@ npm run prisma:studio    # 打开Prisma Studio
 3. 配置环境变量
 4. 部署
 
-详细步骤见 [docs/ARCHITECTURE.md#部署方案](docs/ARCHITECTURE.md#部署方案)
+📖 **详细步骤**: [DEPLOY.md](DEPLOY.md)
+
+### 部署后验证
+
+部署完成后，访问健康检查端点：
+```
+https://你的域名.vercel.app/api/health
+```
+
+应该返回：
+```json
+{
+  "status": "healthy",
+  "checks": { ... },
+  "warnings": []
+}
+```
+
+### 遇到问题？
+
+如果部署后无法创建游戏，请查看：
+
+📖 **[故障排查指南](docs/TROUBLESHOOTING.md)**
+
+常见问题：
+- ❌ 数据库未配置或连接失败
+- ❌ Redis未配置
+- ❌ Pusher未配置
+- ❌ 创建游戏返回404
 
 ## 📊 性能目标
 
@@ -175,4 +203,5 @@ MIT License
 ---
 
 Made with ❤️ by PublicWolf Team
+
 
