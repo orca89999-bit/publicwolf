@@ -1,7 +1,7 @@
 // 游戏页面
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { RoleTooltip } from '@/components/RoleTooltip'
@@ -27,7 +27,7 @@ import { useNightPhaseTimer } from '@/hooks/useNightPhaseTimer'
 import type { Role } from '@/types/role'
 import type { GameConfig } from '@/types/game'
 
-export default function GamePage() {
+function GamePageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const matchId = searchParams.get('matchId')
@@ -1503,6 +1503,17 @@ function GameBoard({ matchId }: { matchId: string }) {
         </div>
       </div>
     </main>
+  )
+}
+
+// 主页面组件（包装 Suspense）
+export default function GamePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-dark-900 flex items-center justify-center">
+      <div className="text-white">加载中...</div>
+    </div>}>
+      <GamePageContent />
+    </Suspense>
   )
 }
 

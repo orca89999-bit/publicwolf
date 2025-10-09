@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getUserStats } from '@/db/stats-repo'
 import { formatErrorResponse } from '@/lib/errors'
 
+// 标记为动态路由
+export const dynamic = 'force-dynamic'
+
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams
