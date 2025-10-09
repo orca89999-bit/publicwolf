@@ -4,7 +4,7 @@ import { CreateGameRequestSchema } from '@/lib/validation'
 import { generateId, shuffle, randomPick } from '@/lib/utils'
 import { formatErrorResponse } from '@/lib/errors'
 import { createMatch } from '@/db/game-repo'
-import { setGameState } from '@/db/redis'
+import { setGameState, getGameState } from '@/db/redis'
 import { ROLE_INFO } from '@/types/role'
 import type { GameState } from '@/types/game'
 import type { Player } from '@/types/player'
@@ -121,8 +121,23 @@ export async function POST(request: NextRequest) {
     }
 
     // 保存到Redis
+    console.log('📝 准备保存游戏状态到Redis, matchId:', matchId)
+    console.log('📝 游戏状态预览:', {
+      matchId: gameState.matchId,
+      phase: gameState.phase,
+      playerCount: gameState.players.length,
+    })
+    
     await setGameState(matchId, gameState)
-    console.log('✅ 游戏状态已保存:', matchId)
+    console.log('✅ 游戏状态已保存到Redis:', matchId)
+    
+    // 验证保存是否成功
+    const savedState = await getGameState(matchId)
+    if (savedState) {
+      console.log('✅ Redis保存验证成功, 找到游戏状态')
+    } else {
+      console.error('❌ Redis保存验证失败, 未找到游戏状态!')
+    }
 
     const response = {
       success: true,
