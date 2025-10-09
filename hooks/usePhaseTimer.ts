@@ -28,7 +28,7 @@ export function usePhaseTimer({
     const timeouts: Record<string, number> = {
       night: 40,        // 夜晚40秒（30秒第一阶段 + 10秒女巫阶段）
       day: 10,          // 白天公告10秒
-      sheriff_election: 10, // 警长竞选报名10秒
+      sheriff_election: 15, // 警长竞选报名15秒（延长给AI更多时间）
       sheriff_speech: 90,   // 候选人竞选发言90秒（每人）
       sheriff_vote: 20,     // 警长投票20秒
       speak: 90,        // 单个玩家发言90秒

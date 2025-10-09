@@ -531,61 +531,44 @@ function GameBoard({ matchId }: { matchId: string }) {
     }
   }, [state?.winner])
   
-  // 警长竞选：AI顺序决定是否参与（避免并发覆盖）
+  // 警长竞选：AI快速决定是否参与
   useEffect(() => {
     if (state?.phase === 'sheriff_election' && state.dayNumber === 1) {
-      console.log('👑 [AI竞选] 警长竞选阶段开始，触发AI顺序决策')
+      console.log('👑 [AI竞选] 警长竞选阶段开始，立即触发AI决策')
       const aiPlayers = state.players.filter(p => p.isAi && p.isAlive)
       
-      // 顺序处理AI决策（避免并发覆盖状态）
-      const processAIDecisions = async () => {
-        for (let i = 0; i < aiPlayers.length; i++) {
-          const aiPlayer = aiPlayers[i]
-          
-          // 等待一定时间
-          await new Promise(resolve => setTimeout(resolve, 500 + i * 300))
-          
-          // 检查是否还在竞选阶段
-          const currentPhase = await fetch(`/api/game/${matchId}`)
-            .then(r => r.json())
-            .then(d => d.data?.phase)
-          
-          if (currentPhase !== 'sheriff_election') {
-            console.log('🤖 [AI竞选] 竞选阶段已结束，停止AI决策')
-            break
-          }
-          
-          const shouldJoin = Math.random() < 0.5 // 50%概率参与
-          
-          if (shouldJoin) {
-            console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号决定参与竞选')
-            
-            try {
-              const response = await fetch(`/api/game/${matchId}/action`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  type: 'JOIN_SHERIFF_ELECTION',
-                  playerId: aiPlayer.id,
-                }),
-              })
-              
-              const data = await response.json()
-              if (data.success) {
-                console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号加入成功，当前候选人:', data.data.sheriffCandidates.length)
-              }
-            } catch (error) {
-              console.error('🤖 [AI竞选] 加入竞选失败:', error)
-            }
-          } else {
-            console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号放弃竞选')
-          }
-        }
-      }
+      // 立即让前3个AI参与（快速决策）
+      const immediateJoinCount = Math.min(3, aiPlayers.length)
       
-      processAIDecisions()
+      // 前3个AI立即参与
+      for (let i = 0; i < immediateJoinCount; i++) {
+        const aiPlayer = aiPlayers[i]
+        const delay = 100 + i * 200 // 100ms, 300ms, 500ms
+        
+        setTimeout(async () => {
+          console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号立即参与竞选')
+          
+          try {
+            const response = await fetch(`/api/game/${matchId}/action`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                type: 'JOIN_SHERIFF_ELECTION',
+                playerId: aiPlayer.id,
+              }),
+            })
+            
+            const data = await response.json()
+            if (data.success) {
+              console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号加入成功，当前候选人:', data.data.sheriffCandidates.length)
+            }
+          } catch (error) {
+            console.error('🤖 [AI竞选] 加入竞选失败:', error)
+          }
+        }, delay)
+      }
     }
-  }, [state?.phase, state?.dayNumber, matchId])
+  }, [state?.phase, state?.dayNumber, matchId, state?.players])
 
   const handleVote = async (targetId: string) => {
     if (!state) return
