@@ -353,7 +353,7 @@ export function NightPanel({
               onClick={async () => {
                 console.log('🧙‍♀️ 女巫选择：不使用任何药物')
                 // 直接完成行动
-                const result = await onAction('skip', '')
+                await onAction('skip', '')
                 setHasActed(true)
               }}
               className="w-full bg-dark-700 hover:bg-dark-600 text-gray-300 py-2 rounded-lg transition-colors text-sm"
