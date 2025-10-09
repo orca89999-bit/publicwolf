@@ -42,15 +42,14 @@ function advancePhase(state: GameState): GameState {
       newState.nightPhase = null
       newState.nightCompletedRoles = []
       
-      // 夜晚 -> 白天（暂时禁用警长竞选，后续完善）
-      newState.phase = 'day'
-      console.log('☀️ [gameReducer] 夜晚结束，进入白天')
-      
-      // TODO: 警长竞选功能暂时禁用
-      // if (state.dayNumber === 1 && !state.sheriff && state.config.enableSheriff) {
-      //   newState.phase = 'sheriff_election'
-      //   console.log('👑 [gameReducer] 第1天夜晚结束，进入警长竞选')
-      // }
+      // 夜晚结束 -> 第一天进入警长竞选，其他天进入白天
+      if (state.dayNumber === 1 && !state.sheriff && state.config.enableSheriff) {
+        newState.phase = 'sheriff_election'
+        console.log('👑 [gameReducer] 第1天夜晚结束，进入警长竞选')
+      } else {
+        newState.phase = 'day'
+        console.log('☀️ [gameReducer] 夜晚结束，进入白天')
+      }
       break
     
     case 'sheriff_election':
