@@ -15,7 +15,12 @@ export function PhaseIndicator({
   remainingTime,
   className,
 }: PhaseIndicatorProps) {
-  const phaseConfig: Record<Phase, any> = {
+  const phaseConfig: Record<Phase, {
+    label: string;
+    icon: string;
+    color: string;
+    textColor: string;
+  }> = {
     night: {
       label: '夜晚',
       icon: '🌙',

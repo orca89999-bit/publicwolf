@@ -9,14 +9,13 @@ const nextConfig = {
     optimizePackageImports: ['@/components', '@/lib', 'lucide-react'],
   },
   
-  // 开发时跳过类型检查（单独运行）
+  // 跳过类型检查和ESLint（在CI/CD中单独运行）
   typescript: {
-    ignoreBuildErrors: process.env.NODE_ENV === 'development',
+    ignoreBuildErrors: true,
   },
   
-  // 开发时跳过ESLint
   eslint: {
-    ignoreDuringBuilds: process.env.NODE_ENV === 'development',
+    ignoreDuringBuilds: true,
   },
   
   // 图片优化配置

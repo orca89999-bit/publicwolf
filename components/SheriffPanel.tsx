@@ -22,7 +22,7 @@ interface SheriffPanelProps {
 export function SheriffPanel({
   players,
   candidates,
-  userPlayer,
+  userPlayer: _userPlayer,
   onRun,
   onPass,
   onVote,

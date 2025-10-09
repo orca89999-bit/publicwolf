@@ -331,7 +331,7 @@ export function NightPanel({
                 console.log('🧙‍♀️ 女巫选择：使用解药救治', localResult?.targetSeatNumber, '号')
                 // 直接救治被刀的玩家，不需要再选择
                 if (localResult && localResult.targetId) {
-                  const result = await onAction('heal', localResult.targetId)
+                  await onAction('heal', localResult.targetId)
                   setHasActed(true)
                 }
               }}
