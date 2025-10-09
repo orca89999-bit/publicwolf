@@ -1,0 +1,342 @@
+# Next.js 全栈项目规则
+
+## 核心原则
+
+### 代码质量
+- 遵循 Clean Code 原则：代码应该自解释，变量和函数命名清晰明确
+- 保持函数简短且单一职责（Single Responsibility Principle）
+- 避免代码重复，遵循 DRY（Don't Repeat Yourself）原则
+- 优先使用组合而非继承
+- 编写可测试的代码，保持低耦合高内聚
+
+### 可访问性（Accessibility）
+- 所有交互元素必须支持键盘导航
+- 使用语义化 HTML 标签（如 `<nav>`, `<main>`, `<article>`, `<button>` 等）
+- 为所有图片添加有意义的 alt 属性
+- 确保颜色对比度符合 WCAG AA 标准（至少 4.5:1）
+- 使用 ARIA 属性增强可访问性（aria-label, aria-describedby 等）
+- 支持屏幕阅读器，测试使用 NVDA 或 VoiceOver
+- 表单必须有明确的标签和错误提示
+
+### 性能优化
+- 使用 Next.js Image 组件优化图片加载
+- 实施代码分割和动态导入（dynamic imports）
+- 使用 React.memo、useMemo、useCallback 避免不必要的重渲染
+- 实施增量静态再生（ISR）和服务端渲染（SSR）策略
+- 优化 Core Web Vitals（LCP, FID, CLS）
+- 减少客户端 JavaScript 包大小
+- 使用字体优化（next/font）
+- 实施适当的缓存策略
+
+---
+
+## 技术栈规范
+
+### TypeScript
+- **必须使用 TypeScript**，禁止使用 `any` 类型
+- 为所有函数参数和返回值添加类型注解
+- 使用接口（interface）定义数据结构
+- 使用类型守卫和类型断言提高类型安全
+- 利用泛型提高代码复用性
+
+### Next.js 架构
+- 使用 **App Router**（推荐）而非 Pages Router
+- 遵循文件系统路由约定
+- 合理使用服务端组件（Server Components）和客户端组件（Client Components）
+- 在服务端组件中直接获取数据，减少客户端请求
+- 使用 `loading.tsx` 和 `error.tsx` 处理加载和错误状态
+- 实施路由组（Route Groups）组织代码
+
+### 组件设计
+- 组件文件使用 PascalCase 命名（如 `UserProfile.tsx`）
+- 每个组件一个文件，复杂组件使用文件夹结构
+- 优先使用函数组件和 Hooks
+- 将展示组件和容器组件分离
+- 使用 Compound Components 模式处理复杂组件
+- 组件 props 必须有明确的 TypeScript 接口定义
+
+```typescript
+// 好的示例
+interface ButtonProps {
+  variant: 'primary' | 'secondary' | 'ghost';
+  size?: 'sm' | 'md' | 'lg';
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+  ariaLabel?: string;
+}
+
+export function Button({ 
+  variant, 
+  size = 'md', 
+  disabled = false, 
+  onClick, 
+  children,
+  ariaLabel 
+}: ButtonProps) {
+  return (
+    <button
+      className={`btn btn-${variant} btn-${size}`}
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={ariaLabel}
+    >
+      {children}
+    </button>
+  );
+}
+```
+
+### 状态管理
+- 使用 React Context 处理全局状态
+- 考虑使用 Zustand 或 Jotai 处理复杂状态
+- 服务端状态使用 TanStack Query（React Query）
+- 避免过度使用全局状态，优先使用组件本地状态
+- 使用 useReducer 处理复杂的状态逻辑
+
+### 数据获取
+- 在服务端组件中使用 `fetch` 直接获取数据
+- 使用 Next.js 的数据缓存机制
+- 为 API 请求实施错误处理和重试逻辑
+- 使用 TanStack Query 处理客户端数据获取和缓存
+- 实施乐观更新提升用户体验
+
+---
+
+## 文件和目录结构
+
+```
+/app
+  /api              # API 路由
+  /(auth)           # 路由组：认证相关页面
+  /(dashboard)      # 路由组：仪表板页面
+  layout.tsx        # 根布局
+  page.tsx          # 首页
+  error.tsx         # 错误边界
+  loading.tsx       # 加载状态
+
+/components
+  /ui               # 基础 UI 组件
+  /features         # 功能特定组件
+  /layout           # 布局组件
+
+/lib
+  /utils            # 工具函数
+  /hooks            # 自定义 Hooks
+  /api              # API 客户端
+  /validations      # 数据验证模式
+
+/types              # TypeScript 类型定义
+/styles             # 全局样式
+/public             # 静态资源
+```
+
+---
+
+## API 路由规范
+
+- 使用 RESTful 设计原则
+- 统一的响应格式：
+  ```typescript
+  {
+    success: boolean;
+    data?: any;
+    error?: {
+      code: string;
+      message: string;
+    };
+  }
+  ```
+- 实施适当的 HTTP 状态码
+- 使用中间件处理认证和授权
+- 实施速率限制防止滥用
+- 验证所有输入数据（使用 Zod 或 Yup）
+- 使用环境变量管理敏感配置
+
+---
+
+## 样式规范
+
+### CSS/Styling
+- 使用 **Tailwind CSS** 作为主要样式解决方案
+- 使用 CSS Modules 处理组件特定样式
+- 遵循移动优先的响应式设计
+- 使用 CSS 变量管理主题和设计令牌
+- 避免内联样式，除非动态值
+- 使用 `clsx` 或 `classnames` 管理条件类名
+
+```typescript
+import clsx from 'clsx';
+
+<div className={clsx(
+  'base-class',
+  isActive && 'active-class',
+  hasError && 'error-class'
+)} />
+```
+
+---
+
+## 测试规范
+
+- 为所有业务逻辑编写单元测试
+- 使用 Jest 和 React Testing Library
+- 测试用户交互而非实现细节
+- 为关键用户流程编写集成测试
+- 使用 Playwright 或 Cypress 进行 E2E 测试
+- 测试可访问性（使用 jest-axe）
+- 目标代码覆盖率 > 80%
+
+---
+
+## 安全规范
+
+- 永远不要在客户端暴露敏感信息
+- 使用环境变量管理 API 密钥和秘密
+- 实施 CSRF 保护
+- 清理用户输入防止 XSS 攻击
+- 使用 Content Security Policy (CSP)
+- 实施适当的 CORS 策略
+- 使用 HTTPS 和安全 Cookie
+
+---
+
+## Git 提交规范
+
+使用 Conventional Commits 格式：
+
+```
+feat: 添加用户认证功能
+fix: 修复登录页面无限加载问题
+docs: 更新 README 安装说明
+style: 格式化代码符合 ESLint 规则
+refactor: 重构用户服务层
+test: 添加购物车功能测试
+perf: 优化图片加载性能
+chore: 更新依赖包版本
+```
+
+---
+
+## 代码审查清单
+
+### 功能性
+- [ ] 代码是否实现了需求？
+- [ ] 边界情况是否处理？
+- [ ] 错误处理是否完善？
+
+### 代码质量
+- [ ] 代码是否易读易懂？
+- [ ] 是否有代码重复？
+- [ ] 函数和变量命名是否清晰？
+- [ ] 是否遵循 TypeScript 最佳实践？
+
+### 性能
+- [ ] 是否有不必要的重渲染？
+- [ ] 图片是否优化？
+- [ ] 是否实施了适当的缓存策略？
+- [ ] 包大小是否合理？
+
+### 可访问性
+- [ ] 键盘导航是否正常工作？
+- [ ] 是否使用语义化 HTML？
+- [ ] 颜色对比度是否足够？
+- [ ] 屏幕阅读器是否能正确读取？
+
+### 安全性
+- [ ] 用户输入是否验证？
+- [ ] 敏感信息是否保护？
+- [ ] 是否有潜在的安全漏洞？
+
+### 测试
+- [ ] 是否添加了必要的测试？
+- [ ] 测试是否覆盖了关键路径？
+- [ ] 所有测试是否通过？
+
+---
+
+## 性能优化清单
+
+### 图片优化
+- [ ] 使用 `next/image` 组件
+- [ ] 设置适当的 `width` 和 `height`
+- [ ] 使用 `priority` 属性标记 LCP 图片
+- [ ] 使用现代图片格式（WebP, AVIF）
+
+### 代码优化
+- [ ] 使用动态导入拆分代码
+- [ ] 使用 React.memo 优化组件
+- [ ] 使用 useMemo 和 useCallback 避免重复计算
+- [ ] 移除未使用的依赖和代码
+
+### 渲染策略
+- [ ] 合理使用 SSR、SSG、ISR
+- [ ] 优先使用服务端组件
+- [ ] 仅在必要时使用客户端组件
+
+### 资源加载
+- [ ] 使用字体优化（next/font）
+- [ ] 预加载关键资源
+- [ ] 延迟加载非关键资源
+- [ ] 实施适当的缓存头
+
+---
+
+## 开发工具配置
+
+### ESLint
+- 启用 Next.js 推荐规则
+- 启用 TypeScript 严格模式
+- 启用可访问性检查（eslint-plugin-jsx-a11y）
+
+### Prettier
+- 统一代码格式
+- 配置与 ESLint 兼容
+
+### Husky + lint-staged
+- 提交前自动格式化代码
+- 运行类型检查和 lint
+- 运行单元测试
+
+---
+
+## 环境变量命名
+
+```bash
+# 数据库
+DATABASE_URL=
+DATABASE_NAME=
+
+# 认证
+NEXTAUTH_URL=
+NEXTAUTH_SECRET=
+
+# API 密钥（服务端）
+API_KEY=
+STRIPE_SECRET_KEY=
+
+# 公开变量（必须以 NEXT_PUBLIC_ 开头）
+NEXT_PUBLIC_API_URL=
+NEXT_PUBLIC_SITE_URL=
+```
+
+---
+
+## 文档要求
+
+- 为复杂函数添加 JSDoc 注释
+- 在 README 中记录项目设置和运行步骤
+- 为 API 端点编写文档
+- 记录环境变量和配置选项
+- 维护更新日志（CHANGELOG.md）
+
+---
+
+## 持续改进
+
+- 定期审查和更新依赖包
+- 监控 bundle 大小
+- 定期审计性能指标
+- 收集和分析用户反馈
+- 持续学习 Next.js 和 React 最新特性
+

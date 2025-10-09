@@ -1,0 +1,127 @@
+// Prisma Schema - 数据库模型定义
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("POSTGRES_PRISMA_URL")
+}
+
+// 对局表
+model Match {
+  id          String    @id @default(cuid())
+  status      String    // 'active' | 'finished' | 'cancelled'
+  playerCount Int
+  config      Json      // GameConfig
+  result      String?   // 'werewolf' | 'villager'
+  duration    Int       @default(0) // 游戏时长(秒)
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+  
+  players     Player[]
+  events      EventLog[]
+  votes       Vote[]
+  
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("matches")
+}
+
+// 玩家表
+model Player {
+  id          String   @id @default(cuid())
+  matchId     String
+  seatNumber  Int      // 座位号 1-18
+  role        String   // Role类型
+  camp        String   // 'werewolf' | 'villager'
+  isAlive     Boolean  @default(true)
+  isSheriff   Boolean  @default(false)
+  isAi        Boolean  // 是否是AI
+  aiAgentId   String?  // AI智能体ID
+  userId      String?  // 用户ID
+  name        String   // 玩家名称
+  avatar      String?  // 头像URL
+  
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  
+  @@unique([matchId, seatNumber])
+  @@index([matchId])
+  @@index([userId])
+  @@map("players")
+}
+
+// 事件日志表
+model EventLog {
+  id          String   @id @default(cuid())
+  matchId     String
+  type        String   // 'phase' | 'speak' | 'vote' | 'death' | 'ability' | 'sheriff'
+  phase       String   // 'night' | 'day' | 'speak' | 'vote'
+  dayNumber   Int      // 第几天
+  playerId    String?  // 触发事件的玩家ID
+  targetId    String?  // 目标玩家ID
+  data        Json     // 事件详细数据
+  createdAt   DateTime @default(now())
+  
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  
+  @@index([matchId, createdAt])
+  @@index([matchId, type])
+  @@map("event_logs")
+}
+
+// 投票记录表
+model Vote {
+  id          String   @id @default(cuid())
+  matchId     String
+  round       Int      // 投票轮次
+  voterId     String   // 投票人ID
+  targetId    String   // 被投票人ID
+  weight      Float    @default(1.0) // 投票权重(警长1.5)
+  isPublic    Boolean  @default(true) // 是否公开投票
+  createdAt   DateTime @default(now())
+  
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  
+  @@index([matchId, round])
+  @@map("votes")
+}
+
+// 用户统计表
+model UserStats {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  totalGames      Int       @default(0)
+  wins            Int       @default(0)
+  losses          Int       @default(0)
+  winRate         Float     @default(0)
+  roleStats       Json      // Record<Role, { games: number, wins: number }>
+  lastPlayedAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  @@index([userId])
+  @@map("user_stats")
+}
+
+// AI决策日志表(可选，用于评估AI性能)
+model AiDecisionLog {
+  id              String   @id @default(cuid())
+  matchId         String
+  playerId        String
+  aiAgentId       String
+  decisionType    String   // 'speak' | 'vote' | 'ability'
+  prompt          String   @db.Text
+  response        String   @db.Text
+  responseTime    Int      // 响应时间(毫秒)
+  wasTimeout      Boolean  @default(false)
+  wasAdopted      Boolean  @default(true) // 是否被采纳(非超时)
+  createdAt       DateTime @default(now())
+  
+  @@index([matchId])
+  @@index([aiAgentId, createdAt])
+  @@map("ai_decision_logs")
+}
+
