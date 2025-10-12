@@ -1,7 +1,7 @@
 // 游戏页面
 'use client'
 
-import { useState, useEffect, useCallback, Suspense } from 'react'
+import { useState, useEffect, useCallback, Suspense, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { RoleTooltip } from '@/components/RoleTooltip'
@@ -308,7 +308,7 @@ function GameSetup() {
 // 游戏棋盘组件
 function GameBoard({ matchId }: { matchId: string }) {
   const router = useRouter()
-  const { state, isLoading, error, setState } = useGameState(matchId)
+  const { state, isLoading, error, setState, setIsPollingPaused } = useGameState(matchId)
   const [logs, setLogs] = useState<any[]>([])
   const [hasVoted, setHasVoted] = useState(false)
   const [hasActed, setHasActed] = useState(false)
@@ -324,6 +324,10 @@ function GameBoard({ matchId }: { matchId: string }) {
   const [sheriffCandidates, setSheriffCandidates] = useState<string[]>([])
   const [hasJoinedSheriffElection, setHasJoinedSheriffElection] = useState(false)
   const [hasVotedSheriff, setHasVotedSheriff] = useState(false)
+  
+  // 使用useRef追踪是否正在从night推进到day
+  const isTransitioningFromNightRef = useRef(false)
+  const isAdvancingNightPhaseRef = useRef(false)
   
   // 阶段推进函数
   const advancePhase = useCallback(async () => {
@@ -360,20 +364,6 @@ function GameBoard({ matchId }: { matchId: string }) {
         // 重置标记
         setHasVoted(false)
         setHasActed(false)
-        
-        // 强制刷新一次状态，确保UI更新
-        setTimeout(async () => {
-          try {
-            const refreshResponse = await fetch(`/api/game/${matchId}`)
-            const refreshData = await refreshResponse.json()
-            if (refreshData.success) {
-              console.log('🔄 [advancePhase] 强制刷新状态，phase:', refreshData.data.phase)
-              setState(refreshData.data)
-            }
-          } catch (e) {
-            console.log('⚠️ [advancePhase] 状态刷新失败')
-          }
-        }, 500)
       } else {
         console.error('❌ [advancePhase] 阶段推进失败:', data.error)
       }
@@ -389,14 +379,15 @@ function GameBoard({ matchId }: { matchId: string }) {
   
   // 处理发言者超时（跳过到下一个发言者）
   const handleSpeakerTimeout = useCallback(async () => {
-    if (!state || state.phase !== 'speak') return
+    if (!state || (state.phase !== 'speak' && state.phase !== 'sheriff_speech')) return
     
     const userPlayer = state.players.find(p => !p.isAi)
     if (!userPlayer) return
     
     // 如果是用户的回合，自动发送空白发言
     if (state.currentSpeaker === userPlayer.id) {
-      console.log('⏰ [SpeakerTimeout] 用户发言超时，自动跳过')
+      const isCompetition = state.phase === 'sheriff_speech'
+      console.log(`⏰ [SpeakerTimeout] ${isCompetition ? '竞选' : ''}发言超时，自动跳过`)
       
       try {
         const response = await fetch(`/api/game/${matchId}/action`, {
@@ -405,7 +396,7 @@ function GameBoard({ matchId }: { matchId: string }) {
           body: JSON.stringify({
             type: 'SPEAK',
             playerId: userPlayer.id,
-            message: '(超时未发言)',
+            message: `(超时未${isCompetition ? '竞选' : ''}发言)`,
           }),
         })
         
@@ -422,7 +413,7 @@ function GameBoard({ matchId }: { matchId: string }) {
               playerId: userPlayer.id,
               playerName: userPlayer.name,
               seatNumber: userPlayer.seatNumber,
-              message: '(超时未发言)',
+              message: `(超时未${isCompetition ? '竞选' : ''}发言)`,
               timestamp: Date.now(),
               isUser: true,
             },
@@ -430,6 +421,7 @@ function GameBoard({ matchId }: { matchId: string }) {
           
           // 检查是否所有人都发言完了
           if (data.data.spokenPlayers.length >= data.data.speakOrder.length) {
+            console.log(`✅ [SpeakerTimeout] 所有${isCompetition ? '候选人' : '玩家'}已发言，3秒后推进`)
             setTimeout(() => advancePhase(), 3000)
           }
         }
@@ -441,70 +433,78 @@ function GameBoard({ matchId }: { matchId: string }) {
   
   // 夜间子阶段推进
   const advanceNightPhase = useCallback(async () => {
-    if (!state || state.phase !== 'night') return
+    // 防止重复调用
+    if (isAdvancingNightPhaseRef.current) {
+      console.log('⚠️ [advanceNightPhase] 正在推进中，跳过重复调用')
+      return
+    }
     
-    console.log('🌙 [advanceNightPhase] 推进夜间子阶段, 当前:', state.nightPhase)
+    isAdvancingNightPhaseRef.current = true
+    console.log('🌙 [advanceNightPhase] 触发推进')
     
-    const { advanceNightPhase: doAdvance } = await import('@/game-engine/night-sequencer')
-    let newState = doAdvance(state)
-    
-    console.log('🌙 [advanceNightPhase] 新的夜间阶段:', newState.nightPhase)
-    console.log('🌙 [advanceNightPhase] 夜间行动记录:', newState.nightActions)
-    
-    // 保存新状态到Redis（通过一个假的action调用来触发状态保存）
     try {
+      // 直接调用API推进夜间阶段
       const response = await fetch(`/api/game/${matchId}/action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          type: 'ADVANCE_NIGHT_PHASE',
-          newState,
+          type: 'ADVANCE_NIGHT_PHASE_SIMPLE',
         }),
       })
       
       const data = await response.json()
+      
       if (data.success) {
-        console.log('🌙 [advanceNightPhase] 夜间阶段状态已保存到服务器')
+        console.log('🌙 [advanceNightPhase] 推进成功')
+        console.log('   新的nightPhase:', data.data.nightPhase)
         setState(data.data)
-        newState = data.data
+        
+        // 重置行动标记
+        setHasActed(false)
+        
+        // 重置推进标记
+        setTimeout(() => {
+          isAdvancingNightPhaseRef.current = false
+        }, 1000)
+        
+        // 如果夜晚所有阶段完成，推进到白天
+        if (data.data.nightPhase === 'done') {
+          if (isTransitioningFromNightRef.current) {
+            console.log('⚠️ [advanceNightPhase] 已在推进到白天中，跳过')
+            return
+          }
+          
+          isTransitioningFromNightRef.current = true
+          console.log('🌙 [advanceNightPhase] ✅ 夜晚完成，1秒后推进到白天')
+          
+          setTimeout(() => {
+            console.log('🌙 [advanceNightPhase] 📢 执行推进到白天')
+            advancePhase().finally(() => {
+              setTimeout(() => {
+                isTransitioningFromNightRef.current = false
+              }, 1000)
+            })
+          }, 1000)
+        }
       } else {
-        console.log('⚠️ [advanceNightPhase] 状态保存失败，使用本地状态')
-        setState(newState)
+        console.error('❌ [advanceNightPhase] 推进失败:', data.error)
+        isAdvancingNightPhaseRef.current = false
       }
-    } catch (e) {
-      console.log('⚠️ [advanceNightPhase] 状态保存失败，使用本地状态')
-      setState(newState)
+    } catch (error) {
+      console.error('❌ [advanceNightPhase] 推进异常:', error)
+      isAdvancingNightPhaseRef.current = false
     }
-    
-    // 如果夜晚所有阶段都完成了，推进到白天
-    if (newState.nightPhase === 'done') {
-      console.log('🌙 [advanceNightPhase] ✅ 夜晚所有阶段完成')
-      console.log('🌙 [advanceNightPhase] 🚀 3秒后进入白天')
-      setTimeout(() => {
-        console.log('🌙 [advanceNightPhase] 📢 执行推进到白天')
-        advancePhase()
-      }, 3000)
-    } else {
-      console.log('🌙 [advanceNightPhase] ⏳ 夜晚未完成，当前阶段:', newState.nightPhase)
-    }
-  }, [state, setState, advancePhase, matchId])
+  }, [setState, advancePhase, matchId])
   
-  // 监听nightPhase变化，如果变成done则推进
+  // 注释掉这个重复的监听，避免多次触发推进
+  // 推进逻辑统一由 advanceNightPhase 和 handleNightAction 处理
+  
+  // 监听阶段变化，重置推进标记
   useEffect(() => {
-    if (state?.phase === 'night' && state.nightPhase === 'done') {
-      console.log('🌙 [useEffect] 检测到夜晚阶段完成')
-      console.log('   当前是第', state.dayNumber, '天')
-      console.log('   是否有警长:', state.sheriff ? '有' : '无')
-      console.log('   准备推进到:', state.dayNumber === 1 && !state.sheriff ? '警长竞选' : '白天')
-      
-      const timer = setTimeout(() => {
-        console.log('🌙 [useEffect] 执行推进')
-        advancePhase()
-      }, 3000)
-      
-      return () => clearTimeout(timer)
+    if (state?.phase !== 'night') {
+      isTransitioningFromNightRef.current = false
     }
-  }, [state?.phase, state?.nightPhase, state?.dayNumber, state?.sheriff, advancePhase])
+  }, [state?.phase])
   
   // 主阶段计时器（白天、发言、投票）
   const { timeLeft, progress } = usePhaseTimer({
@@ -516,11 +516,11 @@ function GameBoard({ matchId }: { matchId: string }) {
     onSpeakerTimeout: handleSpeakerTimeout,
   })
   
-  // 夜间子阶段计时器
+  // 夜间子阶段计时器（done时暂停）
   const nightTimer = useNightPhaseTimer({
     matchId,
     nightPhase: state?.nightPhase || null,
-    isPaused: isPaused || isAdvancing || state?.phase !== 'night',
+    isPaused: isPaused || isAdvancing || state?.phase !== 'night' || state?.nightPhase === 'done',
     onTimeout: advanceNightPhase,
   })
   
@@ -531,44 +531,61 @@ function GameBoard({ matchId }: { matchId: string }) {
     }
   }, [state?.winner])
   
-  // 警长竞选：AI快速决定是否参与
+  // 警长竞选：AI顺序决定是否参与（避免并发覆盖）
   useEffect(() => {
     if (state?.phase === 'sheriff_election' && state.dayNumber === 1) {
-      console.log('👑 [AI竞选] 警长竞选阶段开始，立即触发AI决策')
+      console.log('👑 [AI竞选] 警长竞选阶段开始，触发AI顺序决策')
       const aiPlayers = state.players.filter(p => p.isAi && p.isAlive)
       
-      // 立即让前3个AI参与（快速决策）
-      const immediateJoinCount = Math.min(3, aiPlayers.length)
-      
-      // 前3个AI立即参与
-      for (let i = 0; i < immediateJoinCount; i++) {
-        const aiPlayer = aiPlayers[i]
-        const delay = 100 + i * 200 // 100ms, 300ms, 500ms
-        
-        setTimeout(async () => {
-          console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号立即参与竞选')
+      // 顺序处理AI决策（避免并发覆盖状态）
+      const processAIDecisions = async () => {
+        for (let i = 0; i < aiPlayers.length; i++) {
+          const aiPlayer = aiPlayers[i]
           
-          try {
-            const response = await fetch(`/api/game/${matchId}/action`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                type: 'JOIN_SHERIFF_ELECTION',
-                playerId: aiPlayer.id,
-              }),
-            })
-            
-            const data = await response.json()
-            if (data.success) {
-              console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号加入成功，当前候选人:', data.data.sheriffCandidates.length)
-            }
-          } catch (error) {
-            console.error('🤖 [AI竞选] 加入竞选失败:', error)
+          // 等待一定时间
+          await new Promise(resolve => setTimeout(resolve, 500 + i * 300))
+          
+          // 检查是否还在竞选阶段
+          const currentPhase = await fetch(`/api/game/${matchId}`)
+            .then(r => r.json())
+            .then(d => d.data?.phase)
+          
+          if (currentPhase !== 'sheriff_election') {
+            console.log('🤖 [AI竞选] 竞选阶段已结束，停止AI决策')
+            break
           }
-        }, delay)
+          
+          const shouldJoin = Math.random() < 0.5 // 50%概率参与
+          
+          if (shouldJoin) {
+            console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号决定参与竞选')
+            
+            try {
+              const response = await fetch(`/api/game/${matchId}/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  type: 'JOIN_SHERIFF_ELECTION',
+                  playerId: aiPlayer.id,
+                }),
+              })
+              
+              const data = await response.json()
+              if (data.success) {
+                console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号加入成功，当前候选人:', data.data.sheriffCandidates.length)
+              }
+            } catch (error) {
+              console.error('🤖 [AI竞选] 加入竞选失败:', error)
+            }
+          } else {
+            console.log('🤖 [AI竞选]', aiPlayer.seatNumber, '号放弃竞选')
+          }
+        }
       }
+      
+      processAIDecisions()
     }
-  }, [state?.phase, state?.dayNumber, matchId, state?.players])
+  }, [state?.phase, state?.dayNumber, matchId])
 
   const handleVote = async (targetId: string) => {
     if (!state) return
@@ -838,7 +855,7 @@ function GameBoard({ matchId }: { matchId: string }) {
     }
   }
 
-  const handleNightAction = async (action: string, targetId: string): Promise<any> => {
+  const handleNightAction = useCallback(async (action: string, targetId: string): Promise<any> => {
     if (!state) return null
 
     try {
@@ -860,18 +877,13 @@ function GameBoard({ matchId }: { matchId: string }) {
 
       const data = await response.json()
       console.log('🌙 [handleNightAction] API响应:', data)
+      console.log('🌙 [handleNightAction] 新的nightPhase:', data.data?.nightPhase)
 
       if (data.success) {
         setHasActed(true)
         setState(data.data)
         
-        // 检查夜晚是否所有阶段都完成了
-        if (data.data.nightPhase === 'done') {
-          console.log('🌙 [handleNightAction] 夜晚所有阶段完成，3秒后进入白天')
-          setTimeout(() => {
-            advancePhase()
-          }, 3000)
-        }
+        console.log('🌙 [handleNightAction] 行动成功，新的nightPhase:', data.data.nightPhase)
         
         // 返回技能结果（如果有）
         if (data.abilityResult) {
@@ -884,7 +896,7 @@ function GameBoard({ matchId }: { matchId: string }) {
     }
     
     return null
-  }
+  }, [state, matchId, setState, advancePhase, setIsPollingPaused])
   
   // 处理狼人交流
   const handleWerewolfChat = useCallback((message: string) => {
@@ -1202,15 +1214,24 @@ function GameBoard({ matchId }: { matchId: string }) {
           <GameLog logs={logs} className="h-64" />
 
           {/* 夜间行动面板 */}
-          {state.phase === 'night' && userPlayer && userPlayer.isAlive && (
+          {state.phase === 'night' && state.nightPhase && state.nightPhase !== 'done' && userPlayer && userPlayer.isAlive && (
             <NightPanel
               userPlayer={userPlayer}
               players={state.players}
-              nightPhase={state.nightPhase || 'werewolf'}
+              nightPhase={state.nightPhase}
               onAction={handleNightAction}
               onWerewolfChat={handleWerewolfChat}
               werewolfMessages={werewolfChat}
             />
+          )}
+          
+          {/* 夜晚结束等待提示 */}
+          {state.phase === 'night' && state.nightPhase === 'done' && userPlayer && userPlayer.isAlive && (
+            <div className="bg-dark-800/50 rounded-lg p-6 text-center">
+              <div className="text-4xl mb-3">✨</div>
+              <p className="text-white font-semibold">夜晚结束</p>
+              <p className="text-gray-400 text-sm mt-2">即将进入白天...</p>
+            </div>
           )}
           
           {/* 警长竞选报名阶段 */}
@@ -1482,6 +1503,95 @@ function GameBoard({ matchId }: { matchId: string }) {
                 等待其他玩家投票结束...
               </p>
             </div>
+          )}
+          
+          {/* 遗言阶段 */}
+          {state.phase === 'last_words' && userPlayer && (
+            <>
+              {state.eliminatedPlayer === userPlayer.id ? (
+                <div className="space-y-3">
+                  <div className="bg-red-900/20 border border-red-600 rounded-lg p-3 mb-3">
+                    <p className="text-red-400 font-semibold text-center">
+                      💬 你被放逐了，请留下遗言
+                    </p>
+                  </div>
+                  <SpeakInput 
+                    onSpeak={async (message) => {
+                      console.log('💬 [LastWords] 用户发表遗言:', message)
+                      
+                      try {
+                        const response = await fetch(`/api/game/${matchId}/action`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            type: 'LAST_WORDS',
+                            playerId: userPlayer.id,
+                            message,
+                          }),
+                        })
+                        
+                        const data = await response.json()
+                        if (data.success) {
+                          setLogs((prev) => [
+                            ...prev,
+                            {
+                              id: `last-words-${userPlayer.id}-${Date.now()}`,
+                              type: 'speak' as const,
+                              playerId: userPlayer.id,
+                              playerName: userPlayer.name,
+                              seatNumber: userPlayer.seatNumber,
+                              message: `[遗言] ${message}`,
+                              timestamp: Date.now(),
+                              isUser: true,
+                            },
+                          ])
+                          
+                          // 遗言结束后自动推进
+                          setTimeout(() => advancePhase(), 2000)
+                        }
+                      } catch (error) {
+                        console.error('💬 [LastWords] 遗言失败:', error)
+                      }
+                    }}
+                    placeholder="请输入你的遗言..."
+                  />
+                  <button
+                    onClick={async () => {
+                      console.log('💬 [LastWords] 用户放弃遗言')
+                      
+                      try {
+                        const response = await fetch(`/api/game/${matchId}/action`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            type: 'LAST_WORDS',
+                            playerId: userPlayer.id,
+                            message: '(放弃遗言)',
+                          }),
+                        })
+                        
+                        const data = await response.json()
+                        if (data.success) {
+                          setTimeout(() => advancePhase(), 2000)
+                        }
+                      } catch (error) {
+                        console.error('💬 [LastWords] 放弃遗言失败:', error)
+                      }
+                    }}
+                    className="w-full py-2 bg-dark-700 hover:bg-dark-600 text-gray-300 rounded-lg transition-colors text-sm border border-dark-600"
+                  >
+                    ⏭️ 放弃遗言
+                  </button>
+                </div>
+              ) : (
+                <div className="bg-dark-800/50 rounded-lg p-4">
+                  <h3 className="text-white font-semibold mb-2">💬 遗言阶段</h3>
+                  <p className="text-gray-400 text-sm">
+                    {state.players.find(p => p.id === state.eliminatedPlayer)?.seatNumber}号玩家正在留遗言...
+                  </p>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

@@ -28,11 +28,12 @@ export function usePhaseTimer({
     const timeouts: Record<string, number> = {
       night: 40,        // 夜晚40秒（30秒第一阶段 + 10秒女巫阶段）
       day: 10,          // 白天公告10秒
-      sheriff_election: 15, // 警长竞选报名15秒（延长给AI更多时间）
+      sheriff_election: 20, // 警长竞选报名20秒
       sheriff_speech: 90,   // 候选人竞选发言90秒（每人）
-      sheriff_vote: 20,     // 警长投票20秒
+      sheriff_vote: 30,     // 警长投票30秒
       speak: 90,        // 单个玩家发言90秒
       vote: 30,         // 投票30秒
+      last_words: 90,   // 遗言90秒
     }
     return timeouts[phase] || 30
   }, [])
@@ -51,19 +52,6 @@ export function usePhaseTimer({
       return
     }
 
-    if (timeLeft <= 0) {
-      setIsActive(false)
-      // 发言阶段超时，跳过当前发言者
-      if (phase === 'speak' && onSpeakerTimeout) {
-        console.log('⏰ [Timer] 发言者超时，跳过到下一位')
-        onSpeakerTimeout()
-      } else {
-        console.log('⏰ [Timer] 阶段超时，触发阶段推进')
-        onTimeout()
-      }
-      return
-    }
-
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         const newTime = prev - 1
@@ -77,7 +65,7 @@ export function usePhaseTimer({
           setIsActive(false)
           setTimeout(() => {
             // 发言阶段超时，跳过当前发言者
-            if (phase === 'speak' && onSpeakerTimeout) {
+            if ((phase === 'speak' || phase === 'sheriff_speech') && onSpeakerTimeout) {
               console.log('⏰ [Timer] 发言者超时，跳过到下一位')
               onSpeakerTimeout()
             } else {
@@ -94,7 +82,7 @@ export function usePhaseTimer({
     return () => {
       clearInterval(timer)
     }
-  }, [isActive, isPaused, timeLeft, onTimeout, onSpeakerTimeout, phase])
+  }, [isActive, isPaused, onTimeout, onSpeakerTimeout, phase])
 
   return {
     timeLeft,

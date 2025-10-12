@@ -63,6 +63,12 @@ export function PhaseIndicator({
       color: 'from-red-700 to-pink-700',
       textColor: 'text-red-200',
     },
+    last_words: {
+      label: '遗言阶段',
+      icon: '💬',
+      color: 'from-gray-700 to-gray-600',
+      textColor: 'text-gray-200',
+    },
   }
 
   const config = phaseConfig[phase] || phaseConfig.day

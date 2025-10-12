@@ -90,7 +90,7 @@ export async function POST(
         
         // 使用reducer更新状态（记录发言并切换到下一个发言者）
         const { gameReducer } = await import('@/game-engine/game-actions')
-        newState = gameReducer(newState, { type: 'PLAYER_SPEAK', payload: { playerId, message } })
+        newState = gameReducer(newState, { type: 'SPEAK', payload: { playerId, message } })
         
         // 保存发言记录（可选）
         try {
@@ -224,15 +224,20 @@ export async function POST(
         
         console.log('✅ [Action API] 技能使用已记录')
         
-        // 检查当前夜间阶段是否所有人都已行动，自动推进到下一个夜间阶段
-        if (action !== 'get_wolf_kill_info') {
-          const { isNightPhaseComplete, advanceNightPhase } = await import('@/game-engine/night-sequencer')
+        // 用户完成行动后，模拟当前阶段的AI，然后推进一个阶段
+        if (action !== 'get_wolf_kill_info' && !player.isAi) {
+          const { simulateCurrentPhaseAI, advanceNightPhaseOnly } = await import('@/game-engine/night-sequencer')
           
-          if (isNightPhaseComplete(newState)) {
-            console.log('✅ [Action API] 当前夜间阶段完成，推进到下一阶段')
-            newState = advanceNightPhase(newState)
-            console.log('🌙 [Action API] 新的夜间阶段:', newState.nightPhase)
-          }
+          console.log('🤖 [Action API] 用户完成行动，模拟当前阶段AI')
+          console.log('   当前nightPhase:', newState.nightPhase)
+          
+          // 1. 模拟当前阶段的剩余AI
+          newState = simulateCurrentPhaseAI(newState)
+          
+          // 2. 推进到下一个阶段（只推进一个）
+          newState = advanceNightPhaseOnly(newState)
+          
+          console.log('   推进后nightPhase:', newState.nightPhase)
         }
         
         // 如果有技能结果，添加到响应中
@@ -254,6 +259,20 @@ export async function POST(
         
         // 直接使用传入的新状态（已包含AI模拟的行动）
         newState = updatedState
+        break
+      }
+      
+      case 'ADVANCE_NIGHT_PHASE_SIMPLE': {
+        // 推进夜间子阶段（简化版，服务器端计算）
+        console.log('🌙 [Action API] 推进夜间子阶段')
+        console.log('   当前nightPhase:', state.nightPhase)
+        
+        const { advanceNightPhase } = await import('@/game-engine/night-sequencer')
+        // 模拟AI并推进
+        newState = advanceNightPhase(state, true)
+        
+        console.log('   新的nightPhase:', newState.nightPhase)
+        console.log('   夜间行动记录:', newState.nightActions.length, '条')
         break
       }
       
@@ -281,6 +300,62 @@ export async function POST(
         
         newState.sheriffCandidates = newState.sheriffCandidates.filter(id => id !== playerId)
         console.log('👑 [Action API] 当前候选人:', newState.sheriffCandidates.length, '人')
+        break
+      }
+      
+      case 'LAST_WORDS': {
+        // 处理遗言
+        const { playerId, message } = payload
+        console.log('💬 [Action API] 处理遗言:', { playerId, message })
+        
+        const player = state.players.find(p => p.id === playerId)
+        if (!player) {
+          console.error('❌ [Action API] 玩家不存在')
+          return NextResponse.json(
+            { success: false, error: { code: 'PLAYER_NOT_FOUND', message: '玩家不存在' } },
+            { status: 404 }
+          )
+        }
+        
+        // 检查是否是被放逐的玩家
+        if (state.eliminatedPlayer !== playerId) {
+          console.error('❌ [Action API] 该玩家没有被放逐，无权留遗言')
+          return NextResponse.json(
+            { success: false, error: { code: 'NOT_ELIMINATED', message: '你没有被放逐，无法留遗言' } },
+            { status: 400 }
+          )
+        }
+        
+        // 保存遗言记录（可选）
+        try {
+          const { saveEventLog } = await import('@/db/game-repo')
+          await saveEventLog(matchId, {
+            type: 'last_words',
+            phase: state.phase,
+            dayNumber: state.dayNumber,
+            playerId,
+            data: { message },
+          })
+        } catch (e) {
+          console.log('⚠️ [Action API] 遗言记录保存跳过')
+        }
+        
+        // 触发实时事件（可选）
+        try {
+          const { triggerEvent } = await import('@/realtime/pusher-server')
+          const { GAME_EVENTS, getGameChannel } = await import('@/types/events')
+          await triggerEvent(getGameChannel(matchId), GAME_EVENTS.PLAYER_SPOKE, {
+            playerId,
+            seatNumber: player.seatNumber,
+            message: `[遗言] ${message}`,
+            isStreaming: false,
+            timestamp: Date.now(),
+          })
+        } catch (e) {
+          console.log('⚠️ [Action API] 实时事件跳过')
+        }
+        
+        console.log('✅ [Action API] 遗言已记录')
         break
       }
 

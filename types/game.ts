@@ -2,7 +2,7 @@
 import type { Role } from './role'
 import type { Player, PlayerState } from './player'
 
-export type Phase = 'night' | 'day' | 'sheriff_election' | 'sheriff_speech' | 'sheriff_vote' | 'speak' | 'vote'
+export type Phase = 'night' | 'day' | 'sheriff_election' | 'sheriff_speech' | 'sheriff_vote' | 'speak' | 'vote' | 'last_words'
 
 export interface GameConfig {
   playerCount: number // 9-18
@@ -45,6 +45,7 @@ export interface GameState {
   
   deadPlayers: string[] // 死亡玩家ID列表
   deadThisNight: string[] // 本夜晚死亡的玩家ID列表
+  eliminatedPlayer: string | null // 本轮投票放逐的玩家ID（用于遗言）
   votes: Record<string, string> // 投票记录 { 投票人ID: 被投票人ID }
   voteRound: number // 投票轮次
   
@@ -67,6 +68,7 @@ export type GameAction =
   | { type: 'DESTROY_SHERIFF'; payload: { playerId: string } }
   | { type: 'NEXT_PHASE'; payload: {} }
   | { type: 'SELF_DESTRUCT'; payload: { playerId: string; targetId?: string } }
+  | { type: 'LAST_WORDS'; payload: { playerId: string; message: string } }
 
 export interface VoteResult {
   eliminated: string[] // 被淘汰的玩家

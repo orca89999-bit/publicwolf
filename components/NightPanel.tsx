@@ -50,6 +50,23 @@ export function NightPanel({
   const [localResult, setLocalResult] = useState<AbilityResult | null>(abilityResult || null)
   const [isLoadingWolfKillInfo, setIsLoadingWolfKillInfo] = useState(false)
   
+  // 监听nightPhase变化，重置行动状态（但不处理done和null，避免循环）
+  useEffect(() => {
+    // 忽略 done 和空值，避免在阶段结束时触发重置
+    if (!nightPhase || nightPhase === 'done') {
+      return
+    }
+    
+    console.log('🔄 [NightPanel] nightPhase changed:', nightPhase)
+    setHasActed(false)
+    setSelectedId(null)
+    // 女巫阶段不清空localResult，因为需要显示被刀信息
+    if (nightPhase !== 'witch') {
+      setLocalResult(null)
+    }
+    setIsLoadingWolfKillInfo(false)
+  }, [nightPhase])
+  
   // 女巫阶段：自动请求获知被狼刀的玩家
   useEffect(() => {
     if (userPlayer.role === 'witch' && nightPhase === 'witch' && !localResult && !isLoadingWolfKillInfo) {

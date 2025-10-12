@@ -1,7 +1,7 @@
 // 夜间子阶段计时器Hook
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { getNightPhaseTimeout } from '@/game-engine/night-sequencer'
 import type { NightPhase } from '@/types/game'
 
@@ -20,11 +20,25 @@ export function useNightPhaseTimer({
 }: UseNightPhaseTimerOptions) {
   const [timeLeft, setTimeLeft] = useState(0)
   const [isActive, setIsActive] = useState(false)
+  const lastNightPhaseRef = useRef<NightPhase | null>(null)
+  const hasTriggeredRef = useRef(false)
 
-  // 重置计时器 - 夜间子阶段切换时
+  // 重置计时器 - 只在夜间子阶段真正改变时
   useEffect(() => {
+    // 如果阶段没有真正改变，不重置
+    if (lastNightPhaseRef.current === nightPhase) {
+      return
+    }
+    
+    console.log(`🔄 [NightPhaseTimer] nightPhase changed: ${lastNightPhaseRef.current} → ${nightPhase}`)
+    
+    // 记录新阶段
+    lastNightPhaseRef.current = nightPhase
+    hasTriggeredRef.current = false // 重置触发标记
+    
     if (!nightPhase || nightPhase === 'done') {
       setIsActive(false)
+      console.log(`⏸️ [NightPhaseTimer] 停止计时器 (nightPhase: ${nightPhase})`)
       return
     }
     
@@ -40,17 +54,6 @@ export function useNightPhaseTimer({
       return
     }
 
-    if (timeLeft <= 0) {
-      setIsActive(false)
-      console.log('⏰ [NightPhaseTimer] 夜间子阶段超时，准备推进')
-      // 确保只触发一次
-      setTimeout(() => {
-        console.log('⏰ [NightPhaseTimer] 触发夜间阶段推进')
-        onTimeout()
-      }, 100)
-      return
-    }
-
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         const newTime = prev - 1
@@ -61,12 +64,17 @@ export function useNightPhaseTimer({
         }
         
         if (newTime <= 0) {
-          setIsActive(false)
-          console.log('⏰ [NightPhaseTimer] 夜间子阶段倒计时结束')
-          setTimeout(() => {
-            console.log('⏰ [NightPhaseTimer] 触发夜间阶段推进回调')
-            onTimeout()
-          }, 100)
+          // 检查是否已经触发过
+          if (!hasTriggeredRef.current) {
+            hasTriggeredRef.current = true
+            setIsActive(false)
+            console.log('⏰ [NightPhaseTimer] 夜间子阶段超时，准备推进')
+            
+            setTimeout(() => {
+              console.log('⏰ [NightPhaseTimer] 触发夜间阶段推进')
+              onTimeout()
+            }, 100)
+          }
           return 0
         }
         return newTime
@@ -76,7 +84,7 @@ export function useNightPhaseTimer({
     return () => {
       clearInterval(timer)
     }
-  }, [isActive, isPaused, timeLeft, onTimeout, nightPhase])
+  }, [isActive, isPaused, onTimeout, nightPhase])
 
   const totalTime = nightPhase ? getNightPhaseTimeout(nightPhase) : 30
 

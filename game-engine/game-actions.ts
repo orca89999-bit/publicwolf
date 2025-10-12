@@ -42,14 +42,9 @@ function advancePhase(state: GameState): GameState {
       newState.nightPhase = null
       newState.nightCompletedRoles = []
       
-      // 夜晚结束 -> 第一天进入警长竞选，其他天进入白天
-      if (state.dayNumber === 1 && !state.sheriff && state.config.enableSheriff) {
-        newState.phase = 'sheriff_election'
-        console.log('👑 [gameReducer] 第1天夜晚结束，进入警长竞选')
-      } else {
-        newState.phase = 'day'
-        console.log('☀️ [gameReducer] 夜晚结束，进入白天')
-      }
+      // 夜晚 -> 白天
+      newState.phase = 'day'
+      console.log('☀️ [gameReducer] 夜晚结束，进入白天')
       break
     
     case 'sheriff_election':
@@ -70,17 +65,23 @@ function advancePhase(state: GameState): GameState {
         console.log('   发言顺序:', shuffledCandidates.map(id => newState.players.find(p => p.id === id)?.seatNumber))
         console.log('   第一个发言者:', newState.players.find(p => p.id === newState.currentSpeaker)?.seatNumber, '号')
       } else {
-        // 无人竞选，直接进入白天
-        newState.phase = 'day'
-        console.log('👑 [gameReducer] 无人竞选，跳过警长选举，直接进入白天')
+        // 无人竞选，直接进入发言阶段
+        newState.phase = 'speak'
+        // 初始化发言顺序（所有存活玩家）
+        const alivePlayers = newState.players.filter(p => p.isAlive)
+        newState.speakOrder = alivePlayers
+          .sort((a, b) => a.seatNumber - b.seatNumber)
+          .map(p => p.id)
+        newState.spokenPlayers = []
+        newState.currentSpeaker = newState.speakOrder[0] || null
+        console.log('👑 [gameReducer] 无人竞选，跳过警长选举，直接进入发言阶段')
       }
       break
     
     
     case 'sheriff_vote':
-      // 警长投票结束 -> 选出警长 -> 白天
+      // 警长投票结束 -> 选出警长 -> 发言阶段
       console.log('👑 [gameReducer] 警长投票结束，统计投票')
-      newState.phase = 'day'
       
       // 统计投票，选出警长
       const sheriffId = electSheriff(newState)
@@ -98,19 +99,39 @@ function advancePhase(state: GameState): GameState {
       // 清空竞选相关数据
       newState.sheriffCandidates = []
       newState.sheriffVotes = {}
-      break
-    
-    case 'day':
-      // 白天 -> 发言阶段
+      
+      // 进入发言阶段
       newState.phase = 'speak'
-      // 初始化发言顺序（所有存活玩家）
       const alivePlayers = newState.players.filter(p => p.isAlive)
-      // 简化版：按座位号顺序发言（实际应该考虑警长、随机起始等）
       newState.speakOrder = alivePlayers
         .sort((a, b) => a.seatNumber - b.seatNumber)
         .map(p => p.id)
       newState.spokenPlayers = []
       newState.currentSpeaker = newState.speakOrder[0] || null
+      console.log('👑 [gameReducer] 警长投票完成，进入发言阶段')
+      break
+    
+    case 'day':
+      // 白天 -> 根据情况进入警长竞选或发言阶段
+      if (state.dayNumber === 1 && !state.sheriff && state.config.enableSheriff) {
+        // 第1天且启用警长 -> 警长竞选报名
+        newState.phase = 'sheriff_election'
+        newState.sheriffCandidates = []
+        newState.sheriffVotes = {}
+        console.log('👑 [gameReducer] 第1天白天，进入警长竞选报名阶段')
+      } else {
+        // 直接进入发言阶段
+        newState.phase = 'speak'
+        // 初始化发言顺序（所有存活玩家）
+        const alivePlayers = newState.players.filter(p => p.isAlive)
+        // 简化版：按座位号顺序发言（实际应该考虑警长、随机起始等）
+        newState.speakOrder = alivePlayers
+          .sort((a, b) => a.seatNumber - b.seatNumber)
+          .map(p => p.id)
+        newState.spokenPlayers = []
+        newState.currentSpeaker = newState.speakOrder[0] || null
+        console.log('💬 [gameReducer] 白天结束，进入发言阶段')
+      }
       // 清空死亡记录
       newState.deadThisNight = []
       break
@@ -140,14 +161,35 @@ function advancePhase(state: GameState): GameState {
       break
     
     case 'vote':
-      // 投票 -> 夜晚（结算投票结果）
-      newState.phase = 'night'
-      newState.dayNumber += 1
-      newState.players = resolveVoteResult(newState)
+      // 投票 -> 结算投票结果
+      const { players: playersAfterVote, eliminatedId } = resolveVoteResultWithEliminated(newState)
+      newState.players = playersAfterVote
+      newState.eliminatedPlayer = eliminatedId
       newState.votes = {} // 清空投票
       newState.voteRound = 0
-      newState.nightPhase = 'werewolf' // 重置夜间阶段为狼人开始
+      
+      // 如果有人被放逐且启用遗言，进入遗言阶段
+      if (eliminatedId && newState.config.enableLastWords) {
+        newState.phase = 'last_words'
+        console.log('💬 [gameReducer] 投票结束，进入遗言阶段，被放逐玩家:', eliminatedId)
+      } else {
+        // 否则直接进入夜晚
+        newState.phase = 'night'
+        newState.dayNumber += 1
+        newState.nightPhase = 'werewolf'
+        newState.nightCompletedRoles = []
+        console.log('🌙 [gameReducer] 投票结束，无人被放逐，进入夜晚')
+      }
+      break
+    
+    case 'last_words':
+      // 遗言结束 -> 夜晚（新的一天）
+      newState.phase = 'night'
+      newState.dayNumber += 1
+      newState.nightPhase = 'werewolf'
       newState.nightCompletedRoles = []
+      newState.eliminatedPlayer = null // 清空被放逐玩家记录
+      console.log('🌙 [gameReducer] 遗言结束，进入第', newState.dayNumber, '天夜晚')
       break
     
     default:
@@ -305,14 +347,14 @@ function resolveNightActions(state: GameState): Player[] {
 }
 
 /**
- * 结算投票结果
+ * 结算投票结果（返回更新后的玩家列表和被放逐玩家ID）
  */
-function resolveVoteResult(state: GameState): Player[] {
+function resolveVoteResultWithEliminated(state: GameState): { players: Player[]; eliminatedId: string | null } {
   const votes = state.votes || {}
   const voteEntries = Object.entries(votes)
   
   if (voteEntries.length === 0) {
-    return state.players
+    return { players: state.players, eliminatedId: null }
   }
   
   // 统计票数
@@ -338,12 +380,20 @@ function resolveVoteResult(state: GameState): Player[] {
   
   // 处决玩家（简化版，不处理平票）
   if (eliminatedId) {
-    return state.players.map((p) =>
+    const updatedPlayers = state.players.map((p) =>
       p.id === eliminatedId ? { ...p, isAlive: false } : p
     )
+    return { players: updatedPlayers, eliminatedId }
   }
   
-  return state.players
+  return { players: state.players, eliminatedId: null }
+}
+
+/**
+ * 结算投票结果（旧版，保持兼容）
+ */
+function resolveVoteResult(state: GameState): Player[] {
+  return resolveVoteResultWithEliminated(state).players
 }
 
 /**

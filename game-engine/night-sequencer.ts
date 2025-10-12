@@ -24,15 +24,23 @@ export function getNightPhaseTimeout(nightPhase: NightPhase | null): number {
 
 /**
  * 推进到下一个夜间阶段
+ * @param simulateAI 是否模拟AI行动（默认false，由调用方控制）
  */
-export function advanceNightPhase(state: GameState): GameState {
+export function advanceNightPhase(state: GameState, simulateAI: boolean = false): GameState {
   const currentIndex = state.nightPhase 
     ? NIGHT_SEQUENCE.indexOf(state.nightPhase)
     : -1
   
-  // 第一阶段结束时，模拟AI行动（临时方案，直到AI接入）
-  if (state.nightPhase === 'werewolf') {
+  // 第一阶段结束时，如果需要则模拟AI行动（狼人/预言家/守卫）
+  if (simulateAI && state.nightPhase === 'werewolf') {
+    console.log('🤖 [advanceNightPhase] 第一阶段结束，模拟AI行动')
     state = simulateAINightActions(state)
+  }
+  
+  // 女巫阶段结束时，如果需要则模拟女巫AI
+  if (simulateAI && state.nightPhase === 'witch') {
+    console.log('🤖 [advanceNightPhase] 女巫阶段结束，模拟女巫AI行动')
+    state = simulateWitchAIActions(state)
   }
   
   // 找到下一个有存活玩家的阶段
@@ -40,6 +48,7 @@ export function advanceNightPhase(state: GameState): GameState {
     const nextPhase = NIGHT_SEQUENCE[i]
     
     if (nextPhase === 'done') {
+      console.log('✅ [advanceNightPhase] 夜晚所有阶段完成')
       return {
         ...state,
         nightPhase: 'done',
@@ -49,6 +58,7 @@ export function advanceNightPhase(state: GameState): GameState {
     
     // 检查是否有该角色的存活玩家
     if (hasRoleInGame(state, nextPhase)) {
+      console.log(`🌙 [advanceNightPhase] 进入夜间阶段: ${nextPhase}`)
       return {
         ...state,
         nightPhase: nextPhase,
@@ -58,9 +68,62 @@ export function advanceNightPhase(state: GameState): GameState {
   }
   
   // 所有阶段完成
+  console.log('✅ [advanceNightPhase] 夜晚所有阶段完成（无下一阶段）')
   return {
     ...state,
     nightPhase: 'done',
+    updatedAt: Date.now(),
+  }
+}
+
+/**
+ * 只模拟当前阶段的AI，不推进阶段
+ */
+export function simulateCurrentPhaseAI(state: GameState): GameState {
+  if (state.nightPhase === 'werewolf') {
+    return simulateAINightActions(state)
+  } else if (state.nightPhase === 'witch') {
+    return simulateWitchAIActions(state)
+  }
+  return state
+}
+
+/**
+ * 推进到下一个阶段（不模拟AI）
+ * 严格按照序列推进，不跳过任何阶段
+ */
+export function advanceNightPhaseOnly(state: GameState): GameState {
+  const currentIndex = state.nightPhase 
+    ? NIGHT_SEQUENCE.indexOf(state.nightPhase)
+    : -1
+  
+  // 推进到下一个阶段（不检查是否有存活玩家，严格按序列）
+  const nextIndex = currentIndex + 1
+  
+  if (nextIndex >= NIGHT_SEQUENCE.length) {
+    console.log('✅ [advanceNightPhaseOnly] 已到序列末尾，夜晚完成')
+    return {
+      ...state,
+      nightPhase: 'done',
+      updatedAt: Date.now(),
+    }
+  }
+  
+  const nextPhase = NIGHT_SEQUENCE[nextIndex]
+  
+  if (nextPhase === 'done') {
+    console.log('✅ [advanceNightPhaseOnly] 夜晚所有阶段完成')
+    return {
+      ...state,
+      nightPhase: 'done',
+      updatedAt: Date.now(),
+    }
+  }
+  
+  console.log(`🌙 [advanceNightPhaseOnly] 推进到: ${nextPhase}`)
+  return {
+    ...state,
+    nightPhase: nextPhase,
     updatedAt: Date.now(),
   }
 }
@@ -140,6 +203,95 @@ function simulateAINightActions(state: GameState): GameState {
       })
       console.log('🤖 [AI模拟] 守卫AI守护:', randomTarget.seatNumber, '号')
     }
+  }
+  
+  return newState
+}
+
+/**
+ * 模拟女巫AI行动
+ */
+function simulateWitchAIActions(state: GameState): GameState {
+  const newState = { ...state }
+  
+  // 查找AI女巫
+  const aiWitch = state.players.find(p => 
+    p.isAi && 
+    p.isAlive && 
+    p.role === 'witch' &&
+    !state.nightCompletedRoles.includes('witch')
+  )
+  
+  if (!aiWitch) {
+    console.log('🤖 [AI模拟] 没有存活的AI女巫')
+    return newState
+  }
+  
+  // 获取女巫状态
+  const witchState = state.playerStates[aiWitch.id]
+  const hasAntidote = witchState?.witchHasAntidote ?? true
+  const hasPoison = witchState?.witchHasPoison ?? true
+  
+  // 查找被狼刀的玩家
+  const wolfKillAction = state.nightActions.find(a => a.action === 'kill')
+  
+  // 30% 概率使用解药救人
+  if (hasAntidote && wolfKillAction && Math.random() < 0.3) {
+    newState.nightActions.push({
+      playerId: aiWitch.id,
+      action: 'heal',
+      targetId: wolfKillAction.targetId,
+      timestamp: Date.now(),
+    })
+    
+    // 更新女巫状态：解药已用
+    newState.playerStates = {
+      ...newState.playerStates,
+      [aiWitch.id]: {
+        ...newState.playerStates[aiWitch.id],
+        witchHasAntidote: false,
+      }
+    }
+    
+    const savedPlayer = state.players.find(p => p.id === wolfKillAction.targetId)
+    console.log('🤖 [AI模拟] 女巫AI使用解药救:', savedPlayer?.seatNumber, '号')
+  }
+  // 20% 概率使用毒药毒人
+  else if (hasPoison && Math.random() < 0.2) {
+    // 选择一个目标（优先毒疑似狼人）
+    const targets = state.players.filter(p => 
+      p.isAlive && 
+      p.id !== aiWitch.id &&
+      p.id !== wolfKillAction?.targetId // 不毒被刀的玩家
+    )
+    
+    if (targets.length > 0) {
+      const randomTarget = targets[Math.floor(Math.random() * targets.length)]
+      newState.nightActions.push({
+        playerId: aiWitch.id,
+        action: 'poison',
+        targetId: randomTarget.id,
+        timestamp: Date.now(),
+      })
+      
+      // 更新女巫状态：毒药已用
+      newState.playerStates = {
+        ...newState.playerStates,
+        [aiWitch.id]: {
+          ...newState.playerStates[aiWitch.id],
+          witchHasPoison: false,
+        }
+      }
+      
+      console.log('🤖 [AI模拟] 女巫AI使用毒药毒:', randomTarget.seatNumber, '号')
+    }
+  } else {
+    console.log('🤖 [AI模拟] 女巫AI选择跳过')
+  }
+  
+  // 标记女巫已完成行动
+  if (!newState.nightCompletedRoles.includes('witch')) {
+    newState.nightCompletedRoles.push('witch')
   }
   
   return newState
