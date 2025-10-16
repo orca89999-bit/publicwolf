@@ -924,24 +924,23 @@ function GameBoard({ matchId }: { matchId: string }) {
     if ((state?.phase === 'speak' || state?.phase === 'sheriff_speech') && state.currentSpeaker) {
       const speaker = state.players.find(p => p.id === state.currentSpeaker)
       if (speaker?.isAi && !state.spokenPlayers.includes(speaker.id)) {
-        console.log('🤖 [AI触发] 当前发言者是AI，2秒后自动发言')
+        console.log('🤖 [AI触发] 当前发言者是AI，请求后端生成AI发言')
         const timer = setTimeout(async () => {
-          const { simulateAISpeech } = await import('@/game-engine/ai-simulator')
-          const message = simulateAISpeech(state, speaker)
-          
           try {
+            // 发送请求到后端，让后端调用Coze生成AI发言
             const response = await fetch(`/api/game/${matchId}/action`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                type: 'SPEAK',
+                type: 'AI_SPEAK',  // 使用特殊类型，后端会调用Coze
                 playerId: speaker.id,
-                message,
               }),
             })
             
             const data = await response.json()
             if (data.success) {
+              const aiMessage = data.data?.message || '...'
+              console.log('✅ AI发言成功:', aiMessage)
               setLogs((prev) => [
                 ...prev,
                 {
@@ -950,13 +949,13 @@ function GameBoard({ matchId }: { matchId: string }) {
                   playerId: speaker.id,
                   playerName: speaker.name,
                   seatNumber: speaker.seatNumber,
-                  message,
+                  message: aiMessage,
                   timestamp: Date.now(),
                   isUser: false,
                 },
               ])
               
-              setState(data.data)
+              setState(data.data.state)
               
               // 检查是否所有人都发言完
               if (data.data.spokenPlayers.length >= data.data.speakOrder.length) {

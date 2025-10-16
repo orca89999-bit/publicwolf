@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getGameState, setGameState } from '@/db/redis'
 import { formatErrorResponse } from '@/lib/errors'
 import { gameReducer } from '@/game-engine/game-actions'
+import { generateSpeech } from '@/ai/ai-speaker'
+import { decideVote } from '@/ai/ai-voter'
+import { batchRequests } from '@/ai/ai-queue'
 
 export async function POST(
   request: NextRequest,

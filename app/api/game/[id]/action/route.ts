@@ -65,8 +65,97 @@ export async function POST(
         break
       }
 
+      case 'AI_SPEAK': {
+        // 处理AI自动发言（调用Coze API）
+        const { playerId } = payload
+        console.log('🤖 [Action API] AI发言请求:', { playerId })
+        
+        const player = state.players.find(p => p.id === playerId)
+        if (!player) {
+          console.error('❌ [Action API] 玩家不存在')
+          return NextResponse.json(
+            { success: false, error: { code: 'PLAYER_NOT_FOUND', message: '玩家不存在' } },
+            { status: 404 }
+          )
+        }
+        
+        if (!player.isAi) {
+          console.error('❌ [Action API] 不是AI玩家')
+          return NextResponse.json(
+            { success: false, error: { code: 'NOT_AI_PLAYER', message: '该玩家不是AI' } },
+            { status: 400 }
+          )
+        }
+        
+        // 检查是否轮到该玩家发言
+        if (state.currentSpeaker !== playerId) {
+          console.error('❌ [Action API] 不是该玩家的发言回合')
+          return NextResponse.json(
+            { success: false, error: { code: 'NOT_YOUR_TURN', message: '现在不是该玩家的发言回合' } },
+            { status: 400 }
+          )
+        }
+        
+        // 调用Coze API生成AI发言
+        let aiMessage: string
+        try {
+          const { generateSpeech } = await import('@/ai/ai-speaker')
+          console.log('🤖 正在调用Coze API生成发言...')
+          aiMessage = await generateSpeech(state, player)
+          console.log('✅ Coze API返回:', aiMessage)
+        } catch (error) {
+          console.error('❌ Coze API调用失败:', error)
+          // 失败时使用默认发言
+          const { getDefaultSpeech } = await import('@/game-engine/role-abilities')
+          aiMessage = getDefaultSpeech(player.role)
+          console.log('⚠️ 使用默认发言:', aiMessage)
+        }
+        
+        // 使用reducer更新状态
+        const { gameReducer } = await import('@/game-engine/game-actions')
+        newState = gameReducer(newState, { type: 'SPEAK', payload: { playerId, message: aiMessage } })
+        
+        // 保存发言记录
+        try {
+          const { saveEventLog } = await import('@/db/game-repo')
+          await saveEventLog(matchId, {
+            type: 'speak',
+            phase: state.phase,
+            dayNumber: state.dayNumber,
+            playerId,
+            data: { message: aiMessage },
+          })
+        } catch (e) {
+          console.log('⚠️ [Action API] 发言记录保存跳过')
+        }
+        
+        // 触发实时事件
+        try {
+          const { triggerEvent } = await import('@/realtime/pusher-server')
+          const { GAME_EVENTS, getGameChannel } = await import('@/types/events')
+          await triggerEvent(getGameChannel(matchId), GAME_EVENTS.PLAYER_SPOKE, {
+            playerId,
+            message: aiMessage,
+          })
+        } catch (e) {
+          console.log('⚠️ [Action API] 实时事件跳过')
+        }
+        
+        console.log('✅ [Action API] AI发言完成')
+        
+        // 保存状态并返回
+        await setGameState(matchId, newState)
+        return NextResponse.json({
+          success: true,
+          data: {
+            state: newState,
+            message: aiMessage,  // 返回AI生成的发言内容
+          },
+        })
+      }
+
       case 'SPEAK': {
-        // 处理发言
+        // 处理人类玩家发言
         const { playerId, message } = payload
         console.log('💬 [Action API] 处理发言:', { playerId, message })
         
@@ -300,6 +389,21 @@ export async function POST(
         
         newState.sheriffCandidates = newState.sheriffCandidates.filter(id => id !== playerId)
         console.log('👑 [Action API] 当前候选人:', newState.sheriffCandidates.length, '人')
+        break
+      }
+      
+      case 'VOTE_SHERIFF': {
+        // 警长投票
+        const { voterId, candidateId } = payload
+        console.log('👑 [Action API] 警长投票:', { voterId, candidateId })
+        
+        newState.sheriffVotes[voterId] = candidateId
+        
+        const voter = state.players.find(p => p.id === voterId)
+        const candidate = state.players.find(p => p.id === candidateId)
+        console.log('👑 [Action API]', voter?.seatNumber, '号投票给', candidate?.seatNumber, '号')
+        console.log('👑 [Action API] 当前投票数:', Object.keys(newState.sheriffVotes).length)
+        
         break
       }
       
