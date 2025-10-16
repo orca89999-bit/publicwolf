@@ -32,7 +32,8 @@ export class CozeClient {
     }
 
     try {
-      const response = await fetch(`${this.baseUrl}/v1/chat`, {
+      // Coze API v2 端点
+      const response = await fetch(`${this.baseUrl}/open_api/v2/chat`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
@@ -40,6 +41,7 @@ export class CozeClient {
         },
         body: JSON.stringify({
           bot_id: botId,
+          user_id: 'user-' + Date.now(), // Coze 要求提供 user_id
           messages,
           stream: false,
         }),
@@ -52,13 +54,16 @@ export class CozeClient {
 
       const data = await response.json()
       
-      // 不同版本的Coze API返回格式可能不同
-      // 尝试多种可能的响应格式
-      const content = 
-        data.choices?.[0]?.message?.content ||  // OpenAI格式
-        data.messages?.[0]?.content ||           // Coze格式1
-        data.data?.content ||                    // Coze格式2
-        ''
+      // Coze API v2 响应格式：{ code: 0, msg: "success", data: { messages: [...] } }
+      if (data.code !== 0) {
+        throw new Error(`Coze API返回错误: ${data.msg || 'Unknown error'}`)
+      }
+      
+      // 从 messages 数组中找到 assistant 的回复
+      const messages = data.data?.messages || []
+      const assistantMessage = messages.find((m: any) => m.role === 'assistant' && m.type === 'answer')
+      
+      const content = assistantMessage?.content || ''
 
       if (!content) {
         console.warn('⚠️  Coze返回了空内容:', JSON.stringify(data))
