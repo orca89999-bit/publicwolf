@@ -59,9 +59,9 @@ export class CozeClient {
         throw new Error(`Coze API返回错误: ${data.msg || 'Unknown error'}`)
       }
       
-      // 从 messages 数组中找到 assistant 的回复
-      const messages = data.data?.messages || []
-      const assistantMessage = messages.find((m: any) => m.role === 'assistant' && m.type === 'answer')
+      // 从响应的 messages 数组中找到 assistant 的回复
+      const responseMessages = data.data?.messages || []
+      const assistantMessage = responseMessages.find((m: any) => m.role === 'assistant' && m.type === 'answer')
       
       const content = assistantMessage?.content || ''
 
