@@ -2,6 +2,7 @@
 import { cozeClient } from './coze-client'
 import { queueRequest } from './ai-queue'
 import { SYSTEM_PROMPT, buildSpeechPrompt } from './ai-prompts'
+import { getAgentById } from './ai-config'
 import { getDefaultSpeech } from '@/game-engine/role-abilities'
 import type { GameState } from '@/types/game'
 import type { Player } from '@/types/player'
@@ -14,22 +15,35 @@ export async function generateSpeech(
   state: GameState,
   player: Player
 ): Promise<string> {
+  // 检查是否是AI玩家
+  if (!player.isAi || !player.aiAgentId) {
+    throw new Error('只能为AI玩家生成发言')
+  }
+
+  // 获取智能体配置
+  const agent = getAgentById(player.aiAgentId)
+  if (!agent) {
+    console.error(`❌ 找不到智能体配置: ${player.aiAgentId}`)
+    return getDefaultSpeech(player.role)
+  }
+
   // 构建上下文信息
   const knownInfo = buildKnownInfo(state, player)
 
-  // 构建提示词
+  // 构建提示词（包含游戏配置信息）
   const prompt = buildSpeechPrompt(
     player.role,
     player.camp,
     state.dayNumber,
     state.phase,
-    knownInfo
+    knownInfo,
+    state.config  // 传递游戏配置
   )
 
   // 调用Coze API（带超时）
   const speech = await queueRequest(
     async () => {
-      return await cozeClient.chat([
+      return await cozeClient.chat(agent.botId, [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: prompt },
       ])
@@ -39,7 +53,7 @@ export async function generateSpeech(
 
   // 如果超时或失败，使用默认发言
   if (!speech) {
-    console.log(`AI发言超时，使用默认发言 [${player.role}]`)
+    console.log(`AI发言超时，使用默认发言 [${player.role} - ${agent.name}]`)
     return getDefaultSpeech(player.role)
   }
 

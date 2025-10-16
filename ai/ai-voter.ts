@@ -2,6 +2,7 @@
 import { cozeClient } from './coze-client'
 import { queueRequest } from './ai-queue'
 import { SYSTEM_PROMPT, buildVotePrompt } from './ai-prompts'
+import { getAgentById } from './ai-config'
 import { randomPick } from '@/lib/utils'
 import type { GameState } from '@/types/game'
 import type { Player } from '@/types/player'
@@ -18,21 +19,34 @@ export async function decideVote(state: GameState, player: Player): Promise<stri
     throw new Error('没有可投票的玩家')
   }
 
+  // 检查是否是AI玩家
+  if (!player.isAi || !player.aiAgentId) {
+    throw new Error('只能为AI玩家生成投票决策')
+  }
+
+  // 获取智能体配置
+  const agent = getAgentById(player.aiAgentId)
+  if (!agent) {
+    console.error(`❌ 找不到智能体配置: ${player.aiAgentId}`)
+    return randomPick(alivePlayers).id
+  }
+
   // 构建上下文
   const knownInfo = buildKnownInfo(state, player)
 
-  // 构建提示词
+  // 构建提示词（包含游戏配置信息）
   const prompt = buildVotePrompt(
     player.role,
     player.camp,
     alivePlayers.map((p) => ({ id: p.id, seatNumber: p.seatNumber })),
-    knownInfo
+    knownInfo,
+    state.config  // 传递游戏配置
   )
 
   // 调用Coze API（带超时）
   const decision = await queueRequest(
     async () => {
-      return await cozeClient.chat([
+      return await cozeClient.chat(agent.botId, [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: prompt },
       ])
@@ -42,7 +56,7 @@ export async function decideVote(state: GameState, player: Player): Promise<stri
 
   if (!decision) {
     // 超时降级：随机投票
-    console.log(`AI投票超时，随机选择 [${player.role}]`)
+    console.log(`AI投票超时，随机选择 [${player.role} - ${agent.name}]`)
     return randomPick(alivePlayers).id
   }
 
