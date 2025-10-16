@@ -955,10 +955,11 @@ function GameBoard({ matchId }: { matchId: string }) {
                 },
               ])
               
-              setState(data.data.state)
+              const newState = data.data.state
+              setState(newState)
               
               // 检查是否所有人都发言完
-              if (data.data.spokenPlayers.length >= data.data.speakOrder.length) {
+              if (newState.spokenPlayers?.length >= newState.speakOrder?.length) {
                 console.log('🎯 [AI] 所有玩家已发言，3秒后进入投票')
                 setTimeout(() => advancePhase(), 3000)
               }
