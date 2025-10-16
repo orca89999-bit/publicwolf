@@ -32,19 +32,32 @@ export class CozeClient {
     }
 
     try {
-      // Coze API v2 端点
-      const response = await fetch(`${this.baseUrl}/open_api/v2/chat`, {
+      // Coze API v3 端点
+      const requestBody = {
+        bot_id: botId,
+        user_id: 'user-game-' + Date.now(),
+        stream: false,
+        auto_save_history: false,
+        additional_messages: messages.map(m => ({
+          role: m.role,
+          content: m.content,
+          content_type: 'text'
+        }))
+      }
+
+      console.log('🔍 Coze请求详情:', {
+        url: `${this.baseUrl}/v3/chat`,
+        botId: botId,
+        messageCount: messages.length
+      })
+
+      const response = await fetch(`${this.baseUrl}/v3/chat`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          bot_id: botId,
-          user_id: 'user-' + Date.now(), // Coze 要求提供 user_id
-          messages,
-          stream: false,
-        }),
+        body: JSON.stringify(requestBody),
       })
 
       if (!response.ok) {
