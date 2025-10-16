@@ -11,33 +11,46 @@ export const SYSTEM_PROMPT = `你是一个经验丰富的狼人杀玩家。
  * 构建游戏配置说明（让AI了解本局游戏设定）
  */
 export function buildGameConfigInfo(config: GameConfig): string {
-  const roleList = config.roles.map(r => {
-    const roleNames: Record<Role, string> = {
-      werewolf: '狼人',
-      wolf_king: '狼王',
-      white_wolf_king: '白狼王',
-      seer: '预言家',
-      witch: '女巫',
-      hunter: '猎人',
-      guard: '守卫',
-      idiot: '白痴',
-      villager: '平民',
+  const roleNames: Record<Role, string> = {
+    werewolf: '狼人',
+    wolf_king: '狼王',
+    white_wolf_king: '白狼王',
+    seer: '预言家',
+    witch: '女巫',
+    hunter: '猎人',
+    guard: '守卫',
+    idiot: '白痴',
+    villager: '平民',
+  }
+  
+  // 将 Record<Role, number> 转换为列表
+  const roleList: string[] = []
+  let werewolfCount = 0
+  let totalCount = 0
+  
+  Object.entries(config.roles).forEach(([role, count]) => {
+    const typedRole = role as Role
+    const roleName = roleNames[typedRole] || role
+    if (count > 0) {
+      roleList.push(`${roleName}${count > 1 ? `×${count}` : ''}`)
+      totalCount += count
+      
+      // 统计狼人阵营数量
+      if (['werewolf', 'wolf_king', 'white_wolf_king'].includes(typedRole)) {
+        werewolfCount += count
+      }
     }
-    return roleNames[r] || r
   })
 
-  const werewolfCount = config.roles.filter(r => 
-    ['werewolf', 'wolf_king', 'white_wolf_king'].includes(r)
-  ).length
-  const villagerCount = config.roles.length - werewolfCount
+  const villagerCount = totalCount - werewolfCount
 
   return `
 【本局游戏配置】
-- 总人数：${config.roles.length}人
+- 总人数：${totalCount}人
 - 狼人阵营：${werewolfCount}人
 - 好人阵营：${villagerCount}人
 - 角色配置：${roleList.join('、')}
-- 是否有警长：${config.hasSheriff ? '是' : '否'}
+- 是否有警长：${config.enableSheriff ? '是' : '否'}
 `.trim()
 }
 
