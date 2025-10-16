@@ -5,6 +5,7 @@ import { generateId, shuffle, randomPick } from '@/lib/utils'
 import { formatErrorResponse } from '@/lib/errors'
 import { createMatch } from '@/db/game-repo'
 import { setGameState, getGameState } from '@/db/redis'
+import { getAvailableAgents } from '@/ai/ai-config'
 import { ROLE_INFO } from '@/types/role'
 import type { GameState } from '@/types/game'
 import type { Player } from '@/types/player'
@@ -33,15 +34,37 @@ export async function POST(request: NextRequest) {
     const shuffledRoles = shuffle(rolePool)
     console.log('随机角色:', shuffledRoles)
 
+    // 获取可用的AI智能体
+    const availableAgents = getAvailableAgents()
+    console.log(`✅ 可用AI智能体数量: ${availableAgents.length}`)
+    
     // 创建玩家列表（先不生成ID，等数据库创建后再添加）
     const players: Player[] = []
     const playerData: any[] = []
+    let aiPlayerIndex = 0
     
     for (let i = 0; i < config.playerCount; i++) {
       const seatNumber = i + 1
       const role = shuffledRoles[i] as any
       const roleInfo = ROLE_INFO[role]
       const isUser = i === 0 // 第一个位置是用户
+      
+      let aiAgentId: string | undefined
+      let playerName = '你'
+      
+      if (!isUser) {
+        // 为AI玩家分配智能体
+        if (aiPlayerIndex < availableAgents.length) {
+          const agent = availableAgents[aiPlayerIndex]
+          aiAgentId = agent.id
+          playerName = agent.name
+          aiPlayerIndex++
+        } else {
+          // 如果智能体不够，使用默认ID
+          aiAgentId = `ai-${seatNumber}`
+          playerName = `${seatNumber}号玩家`
+        }
+      }
       
       const playerForDb = {
         seatNumber,
@@ -50,9 +73,9 @@ export async function POST(request: NextRequest) {
         isAlive: true,
         isSheriff: false,
         isAi: !isUser,
-        aiAgentId: !isUser ? `ai-${seatNumber}` : undefined,
+        aiAgentId,
         userId: isUser ? userId || 'user-1' : undefined,
-        name: isUser ? '你' : `${seatNumber}号玩家`,
+        name: playerName,
         avatar: undefined,
       }
       
