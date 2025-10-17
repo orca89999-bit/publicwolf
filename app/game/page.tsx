@@ -885,6 +885,15 @@ function GameBoard({ matchId }: { matchId: string }) {
         
         console.log('🌙 [handleNightAction] 行动成功，新的nightPhase:', data.data.nightPhase)
         
+        // ✅ 重要修复：如果夜晚所有阶段完成，强制推进
+        if (data.data.nightPhase === 'done') {
+          console.log('🌙 [handleNightAction] ✅ 检测到nightPhase=done，3秒后强制推进')
+          setTimeout(() => {
+            console.log('🌙 [handleNightAction] 🚀 执行强制推进到白天')
+            advancePhase()
+          }, 3000)
+        }
+        
         // 返回技能结果（如果有）
         if (data.abilityResult) {
           console.log('🔮 [handleNightAction] 收到技能结果:', data.abilityResult)
@@ -896,7 +905,7 @@ function GameBoard({ matchId }: { matchId: string }) {
     }
     
     return null
-  }, [state, matchId, setState, advancePhase, setIsPollingPaused])
+  }, [state, matchId, setState, advancePhase])
   
   // 处理狼人交流
   const handleWerewolfChat = useCallback((message: string) => {

@@ -41,6 +41,7 @@ export async function generateSpeech(
   )
 
   // 调用Coze API（带超时）
+  // 超时时间设置为35秒，大于Coze轮询的最大时间（30秒）
   const speech = await queueRequest(
     async () => {
       return await cozeClient.chat(agent.botId, [
@@ -48,7 +49,7 @@ export async function generateSpeech(
         { role: 'user', content: prompt },
       ])
     },
-    5000 // 5秒超时
+    35000 // 35秒超时（Coze轮询最多30秒 + 5秒缓冲）
   )
 
   // 如果超时或失败，使用默认发言
